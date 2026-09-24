@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VisionScope - People & Scene Detector</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phosphor Icons for modern sleek UI -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .glass-card {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      50% { transform: scale(1.05); opacity: 0.4; }
+      100% { transform: scale(0.95); opacity: 0.8; }
+    }
+    .pulse-scan {
+      animation: pulse-ring 2s infinite ease-in-out;
+    }
+    /* Scanner beam line effect */
+    @keyframes scan-vertical {
+      0% { top: 0%; opacity: 0; }
+      20% { opacity: 1; }
+      80% { opacity: 1; }
+      100% { top: 100%; opacity: 0; }
+    }
+    .scanner-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #6366f1, #a855f7, transparent);
+      box-shadow: 0 0 15px #6366f1;
+      animation: scan-vertical 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-indigo-500 selection:text-white relative overflow-x-hidden">
+
+  <div class="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
+    <div class="absolute -top-40 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl"></div>
+    <div class="absolute top-1/3 -right-40 w-96 h-96 bg-purple-600/20 rounded-full blur-3xl"></div>
+    <div class="absolute -bottom-40 left-1/3 w-96 h-96 bg-cyan-600/15 rounded-full blur-3xl"></div>
+  </div>
+
+  <div class="max-w-6xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+    
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-8 border-b border-slate-800/80">
+      <div class="flex items-center gap-3">
+        <div class="h-11 w-11 rounded-2xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/20 ring-1 ring-white/20">
+          <i class="ph-duotone ph-scan text-2xl text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
+            VisionScope
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">AI Vision</span>
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-400">People presence detection, demographic age estimation & object classifier</p>
+        </div>
+      </div>
+
+      <!-- Quick Actions / API Key setting -->
+      <div class="flex items-center gap-2 self-start sm:self-auto">
+        <button id="api-btn" onclick="toggleApiKeyModal()" class="flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition">
+          <i class="ph-bold ph-key text-amber-400"></i>
+          <span id="api-status-label">API Key: Auto</span>
+        </button>
+        <button onclick="resetApp()" class="flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition">
+          <i class="ph-bold ph-arrow-counter-clockwise"></i>
+          <span>Reset</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
+      
+      <!-- LEFT COLUMN: Input, Camera, and Preview (5 cols) -->
+      <div class="lg:col-span-5 space-y-6">
+        
+        <!-- Image Upload / Display Card -->
+        <div class="bg-slate-900/80 rounded-3xl border border-slate-800/90 p-5 shadow-2xl relative overflow-hidden">
+          
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-bold tracking-wider uppercase text-slate-400 flex items-center gap-2">
+              <i class="ph-bold ph-image text-indigo-400"></i> Image Input
+            </h2>
+            <span id="image-status-pill" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700/50">
+              Ready for upload
+            </span>
+          </div>
+
+          <!-- Dropzone Container -->
+          <div id="drop-zone" class="relative group cursor-pointer border-2 border-dashed border-slate-700 hover:border-indigo-500/70 bg-slate-950/40 rounded-2xl min-h-[280px] flex flex-col items-center justify-center p-6 text-center transition-all duration-300">
+            
+            <input type="file" id="file-input" accept="image/*" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10" />
+
+            <!-- Empty State UI -->
+            <div id="drop-placeholder" class="flex flex-col items-center gap-3">
+              <div class="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center group-hover:scale-110 group-hover:bg-indigo-500/20 transition duration-300 shadow-inner">
+                <i class="ph-duotone ph-cloud-arrow-up text-3xl"></i>
+              </div>
+              <div class="space-y-1">
+                <p class="text-sm font-semibold text-slate-200">Drag & drop photo here</p>
+                <p class="text-xs text-slate-400">or click to browse from device</p>
+              </div>
+              <div class="inline-flex items-center gap-2 text-[11px] text-slate-400 bg-slate-800/80 px-3 py-1 rounded-full border border-slate-700">
+                <span>PNG, JPG, WEBP up to 10MB</span>
+              </div>
+            </div>
+
+            <!-- Preview Image & Scanner Line -->
+            <div id="preview-wrapper" class="hidden relative w-full h-full flex items-center justify-center rounded-xl overflow-hidden">
+              <img id="preview-img" alt="Uploaded Preview" class="w-full max-h-[360px] object-contain rounded-xl shadow-lg border border-slate-800 bg-black/40" />
+              <div id="scanner-line" class="scanner-line hidden"></div>
+            </div>
+          </div>
+
+          <!-- Quick Actions Bar -->
+          <div class="grid grid-cols-2 gap-3 mt-4">
+            <button type="button" onclick="document.getElementById('file-input').click()" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700/80 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+              <i class="ph-bold ph-folder-open text-indigo-400 text-base"></i> Browse File
+            </button>
+            <button type="button" onclick="openCameraModal()" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700/80 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+              <i class="ph-bold ph-camera text-purple-400 text-base"></i> Use Camera
+            </button>
+          </div>
+
+          <!-- Analyze Trigger Button -->
+          <div class="mt-4 pt-4 border-t border-slate-800">
+            <button id="analyze-btn" disabled onclick="analyzeImage()" class="w-full relative flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-sm shadow-xl shadow-indigo-600/25 disabled:opacity-40 disabled:pointer-events-none disabled:shadow-none transition-all duration-300">
+              <i id="btn-icon" class="ph-bold ph-sparkle text-lg"></i>
+              <span id="btn-label">Run Detection</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/60 rounded-3xl border border-slate-800 p-4">
+          <div class="flex items-center justify-between mb-3 px-1">
+            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <i class="ph-bold ph-magic-wand text-amber-400"></i> Or Try Sample Images
+            </h3>
+            <span class="text-[11px] text-slate-400">Quick test</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <!-- Sample 1: Group of People -->
+            <button onclick="loadSamplePreset('people-group')" class="group text-left p-2 rounded-xl bg-slate-950/60 border border-slate-800 hover:border-indigo-500/60 transition overflow-hidden">
+              <div class="aspect-video w-full rounded-lg bg-indigo-950/40 flex items-center justify-center overflow-hidden mb-1.5 border border-slate-800/80">
+                <i class="ph-duotone ph-users-three text-2xl text-indigo-400 group-hover:scale-110 transition"></i>
+              </div>
+              <p class="text-[11px] font-semibold text-slate-200 truncate">Group Friends</p>
+              <p class="text-[10px] text-slate-400">Multiple people</p>
+            </button>
+
+            <!-- Sample 2: Single Portrait -->
+            <button onclick="loadSamplePreset('portrait-solo')" class="group text-left p-2 rounded-xl bg-slate-950/60 border border-slate-800 hover:border-indigo-500/60 transition overflow-hidden">
+              <div class="aspect-video w-full rounded-lg bg-purple-950/40 flex items-center justify-center overflow-hidden mb-1.5 border border-slate-800/80">
+                <i class="ph-duotone ph-user text-2xl text-purple-400 group-hover:scale-110 transition"></i>
+              </div>
+              <p class="text-[11px] font-semibold text-slate-200 truncate">Solo Child</p>
+              <p class="text-[10px] text-slate-400">Single person</p>
+            </button>
+
+            <!-- Sample 3: Nature / No People -->
+            <button onclick="loadSamplePreset('no-people')" class="group text-left p-2 rounded-xl bg-slate-950/60 border border-slate-800 hover:border-indigo-500/60 transition overflow-hidden">
+              <div class="aspect-video w-full rounded-lg bg-emerald-950/40 flex items-center justify-center overflow-hidden mb-1.5 border border-slate-800/80">
+                <i class="ph-duotone ph-mountains text-2xl text-emerald-400 group-hover:scale-110 transition"></i>
+              </div>
+              <p class="text-[11px] font-semibold text-slate-200 truncate">Landscape</p>
+              <p class="text-[10px] text-slate-400">Zero people</p>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 space-y-6">
+        
+        <!-- Results Container Card -->
+        <div id="results-panel" class="bg-slate-900/80 rounded-3xl border border-slate-800/90 p-6 shadow-2xl min-h-[500px] flex flex-col justify-between relative overflow-hidden">
+          
+          <!-- Top Header of Results -->
+          <div>
+            <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                  <i class="ph-bold ph-chart-polar text-lg"></i>
+                </div>
+                <h2 class="text-base font-bold text-white">Detection Intelligence</h2>
+              </div>
+              <div id="analysis-time-badge" class="hidden text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-full border border-slate-700/60">
+                <i class="ph-bold ph-clock text-slate-400 mr-1"></i> <span id="time-val">0.0s</span>
+              </div>
+            </div>
+
+            <!-- Initial Idle State -->
+            <div id="idle-state" class="py-20 flex flex-col items-center text-center max-w-sm mx-auto">
+              <div class="w-16 h-16 rounded-3xl bg-slate-800/60 border border-slate-700/60 text-slate-400 flex items-center justify-center mb-4">
+                <i class="ph-duotone ph-scan-smiley text-3xl"></i>
+              </div>
+              <h3 class="text-base font-semibold text-slate-200 mb-1">Awaiting Image</h3>
+              <p class="text-xs text-slate-400 leading-relaxed">
+                Provide a photo to see whether people are present, how many there are, their probable ages, or identify objects and scenery when no people exist.
+              </p>
+            </div>
+
+            <!-- Loading Skeleton State -->
+            <div id="loading-state" class="hidden py-16 flex flex-col items-center justify-center text-center space-y-5">
+              <div class="relative">
+                <div class="w-16 h-16 rounded-full border-4 border-indigo-500/20 border-t-indigo-500 animate-spin"></div>
+                <div class="absolute inset-0 flex items-center justify-center">
+                  <i class="ph-bold ph-eye text-xl text-indigo-400 pulse-ring"></i>
+                </div>
+              </div>
+              <div class="space-y-1.5">
+                <p id="loading-step-text" class="text-sm font-semibold text-indigo-300 animate-pulse">
+                  Uploading image stream to Gemini...
+                </p>
+                <p class="text-xs text-slate-400">Examining composition, faces, ages & setting</p>
+              </div>
+            </div>
+
+            <div id="content-results" class="hidden pt-6 space-y-6">
+              
+              <!-- Decision Hero Banner (YES People or NO People) -->
+              <div id="verdict-banner" class="p-4 sm:p-5 rounded-2xl border transition-all duration-300">
+                <!-- Dynamically injected -->
+              </div>
+
+              <!-- Key Metrics Stat Strip -->
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" id="stats-strip">
+                <!-- Stat chips populated via JS -->
+              </div>
+
+              <!-- Condition A: PEOPLE DETECTED Breakdown -->
+              <div id="people-section" class="space-y-4">
+                <div class="flex items-center justify-between">
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <i class="ph-bold ph-users text-indigo-400"></i> Individual Age & Context Breakdown
+                  </h4>
+                  <span id="detected-count-badge" class="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-medium">
+                    0 Detected
+                  </span>
+                </div>
+
+                <!-- Grid of person demographic cards -->
+                <div id="people-cards-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <!-- Injected via JavaScript -->
+                </div>
+              </div>
+
+              <!-- Condition B: NO PEOPLE DETECTED Breakdown -->
+              <div id="no-people-section" class="hidden space-y-4">
+                <div class="flex items-center justify-between">
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <i class="ph-bold ph-cube text-emerald-400"></i> Scene & Object Recognition
+                  </h4>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium">
+                    Object Focus
+                  </span>
+                </div>
+
+                <div class="bg-slate-950/60 rounded-2xl border border-slate-800 p-5 space-y-4">
+                  <div>
+                    <h5 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Primary Subject</h5>
+                    <p id="no-people-subject" class="text-lg font-bold text-white">-</p>
+                  </div>
+
+                  <div>
+                    <h5 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Prominent Entities Detected</h5>
+                    <div id="objects-tags-container" class="flex flex-wrap gap-2">
+                      <!-- Tag badges -->
+                    </div>
+                  </div>
+
+                  <div class="pt-2 border-t border-slate-800/80">
+                    <h5 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Visual Context</h5>
+                    <p id="no-people-description" class="text-xs sm:text-sm text-slate-300 leading-relaxed">-</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Scene & Setting Environment Overview (Common to both) -->
+              <div class="p-4 rounded-2xl bg-slate-950/50 border border-slate-800 space-y-2">
+                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <i class="ph-bold ph-compass text-purple-400"></i> Setting & Environment
+                </div>
+                <p id="scene-summary-text" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Scene details will appear here.
+                </p>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Bottom Footer Note -->
+          <div class="pt-4 border-t border-slate-800/80 mt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span>Powered by Gemini 2.5 Flash Vision model</span>
+            <span class="flex items-center gap-1"><i class="ph-fill ph-shield-check text-emerald-500"></i> Age estimation is probabilistic & indicative</span>
+          </div>
+
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <div id="camera-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-3xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-white flex items-center gap-2">
+          <i class="ph-bold ph-camera text-indigo-400"></i> Take Camera Snapshot
+        </h3>
+        <button onclick="closeCameraModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <i class="ph-bold ph-x text-lg"></i>
+        </button>
+      </div>
+
+      <div class="relative bg-black rounded-2xl overflow-hidden aspect-video flex items-center justify-center border border-slate-800">
+        <video id="camera-feed" autoplay playsinline class="w-full h-full object-cover"></video>
+        <canvas id="camera-canvas" class="hidden"></canvas>
+      </div>
+
+      <p id="camera-err-msg" class="text-xs text-rose-400 hidden"></p>
+
+      <div class="flex justify-end gap-3 pt-2">
+        <button type="button" onclick="closeCameraModal()" class="px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 rounded-xl transition">
+          Cancel
+        </button>
+        <button type="button" onclick="captureCameraShot()" class="px-5 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition">
+          <i class="ph-bold ph-aperture text-base"></i> Capture & Use
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="api-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-3xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="font-bold text-white flex items-center gap-2">
+          <i class="ph-bold ph-key text-amber-400"></i> Gemini API Key
+        </h3>
+        <button onclick="toggleApiKeyModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <i class="ph-bold ph-x text-lg"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-300 leading-relaxed">
+        If you have your own Google AI Studio key, enter it below. If left blank, the environment will default to the standard configured key.
+      </p>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">API Key</label>
+        <input type="password" id="custom-api-input" placeholder="AIzaSy..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition">
+      </div>
+
+      <div class="flex items-center justify-between pt-2">
+        <button type="button" onclick="clearApiKey()" class="text-xs text-rose-400 hover:underline">
+          Clear saved key
+        </button>
+        <div class="flex gap-2">
+          <button type="button" onclick="toggleApiKeyModal()" class="px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 rounded-xl transition">
+            Close
+          </button>
+          <button type="button" onclick="saveCustomApiKey()" class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl transition">
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden transition-all duration-300 transform translate-y-3">
+    <div id="toast-inner" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl text-xs font-medium text-slate-200">
+      <i id="toast-icon" class="ph-bold ph-info text-indigo-400 text-base"></i>
+      <span id="toast-text">Notification message</span>
+    </div>
+  </div>
+
+  <script>
+    // State management
+    let activeBase64Image = null;
+    let activeMimeType = null;
+    let cameraStream = null;
+    let userCustomKey = localStorage.getItem('gemini_vision_key') || "";
+
+    // Sync API indicator
+    function updateApiStatusLabel() {
+      const label = document.getElementById('api-status-label');
+      if (userCustomKey && userCustomKey.trim().length > 0) {
+        label.textContent = "API Key: Custom";
+        label.classList.add('text-amber-300');
+      } else {
+        label.textContent = "API Key: Auto";
+        label.classList.remove('text-amber-300');
+      }
+    }
+    updateApiStatusLabel();
+
+    function toggleApiKeyModal() {
+      const modal = document.getElementById('api-modal');
+      const input = document.getElementById('custom-api-input');
+      input.value = userCustomKey;
+      modal.classList.toggle('hidden');
+      modal.classList.toggle('flex');
+    }
+
+    function saveCustomApiKey() {
+      const input = document.getElementById('custom-api-input').value.trim();
+      userCustomKey = input;
+      localStorage.setItem('gemini_vision_key', input);
+      updateApiStatusLabel();
+      toggleApiKeyModal();
+      showToast("API Key preference saved", "success");
+    }
+
+    function clearApiKey() {
+      userCustomKey = "";
+      localStorage.removeItem('gemini_vision_key');
+      document.getElementById('custom-api-input').value = "";
+      updateApiStatusLabel();
+      toggleApiKeyModal();
+      showToast("Cleared custom API key", "info");
+    }
+
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const previewWrapper = document.getElementById('preview-wrapper');
+    const dropPlaceholder = document.getElementById('drop-placeholder');
+    const previewImg = document.getElementById('preview-img');
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const imageStatusPill = document.getElementById('image-status-pill');
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-indigo-500', 'bg-indigo-950/20');
+      }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-950/20');
+      }, false);
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      if (dt.files && dt.files[0]) {
+        processUploadedFile(dt.files[0]);
+      }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        processUploadedFile(e.target.files[0]);
+      }
+    });
+
+    function processUploadedFile(file) {
+      if (!file.type.startsWith('image/')) {
+        showToast("Please upload an image file (PNG, JPG, WEBP)", "error");
+        return;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        showToast("Image is larger than 15MB. Please choose a smaller image.", "warning");
+        return;
+      }
+
+      activeMimeType = file.type;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const fullDataUrl = e.target.result;
+        // Split data URL to extract pure base64
+        const parts = fullDataUrl.split(',');
+        activeBase64Image = parts[1];
+        displayImagePreview(fullDataUrl, file.name);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function displayImagePreview(srcUrl, filename = "Image loaded") {
+      previewImg.src = srcUrl;
+      dropPlaceholder.classList.add('hidden');
+      previewWrapper.classList.remove('hidden');
+      analyzeBtn.disabled = false;
+      imageStatusPill.textContent = "Ready to analyze";
+      imageStatusPill.className = "text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+      showToast(`Loaded: ${filename}`, "info");
+    }
+
+    async function openCameraModal() {
+      const modal = document.getElementById('camera-modal');
+      const video = document.getElementById('camera-feed');
+      const errMsg = document.getElementById('camera-err-msg');
+      errMsg.classList.add('hidden');
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user" },
+          audio: false
+        });
+        video.srcObject = cameraStream;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } catch (err) {
+        console.error("Camera access failed:", err);
+        showToast("Unable to access camera. Check device permissions.", "error");
+      }
+    }
+
+    function closeCameraModal() {
+      const modal = document.getElementById('camera-modal');
+      const video = document.getElementById('camera-feed');
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+      video.srcObject = null;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function captureCameraShot() {
+      const video = document.getElementById('camera-feed');
+      const canvas = document.getElementById('camera-canvas');
+      if (!video.videoWidth) {
+        showToast("Camera is not ready yet", "warning");
+        return;
+      }
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      
+      activeMimeType = 'image/jpeg';
+      activeBase64Image = dataUrl.split(',')[1];
+      displayImagePreview(dataUrl, "Camera Snapshot");
+      closeCameraModal();
+    }
+
+    function loadSamplePreset(type) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 700;
+      canvas.height = 460;
+      const ctx = canvas.getContext('2d');
+
+      if (type === 'people-group') {
+        // Render 3 stylized silhouette people in a cafe/outdoor setting
+        const grad = ctx.createLinearGradient(0, 0, 0, 460);
+        grad.addColorStop(0, '#1e1b4b');
+        grad.addColorStop(1, '#312e81');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 700, 460);
+
+        // Warm lighting background
+        ctx.fillStyle = '#f59e0b22';
+        ctx.beginPath();
+        ctx.arc(350, 140, 160, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Person 1 (Young adult left, ~22 yrs)
+        ctx.fillStyle = '#f8fafc';
+        // Head
+        ctx.beginPath();
+        ctx.arc(200, 180, 45, 0, Math.PI * 2);
+        ctx.fill();
+        // Body
+        ctx.beginPath();
+        ctx.ellipse(200, 340, 65, 110, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Person 2 (Middle adult center, ~35 yrs)
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(350, 160, 52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(350, 330, 75, 120, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Person 3 (Elderly adult right, ~65 yrs)
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(500, 190, 48, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(500, 350, 70, 115, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Foreground coffee table hint
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(80, 390, 540, 70);
+
+        // Label text overlay for clarity
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Sample: Social Gathering in Lounge', 350, 50);
+
+      } else if (type === 'portrait-solo') {
+        // Child Portrait (~7-9 yrs)
+        const grad = ctx.createLinearGradient(0, 0, 700, 460);
+        grad.addColorStop(0, '#581c87');
+        grad.addColorStop(1, '#3b0764');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 700, 460);
+
+        // Child head and smile outline
+        ctx.fillStyle = '#fde04720';
+        ctx.beginPath();
+        ctx.arc(350, 200, 130, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(350, 200, 70, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(350, 380, 80, 100, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Sample: Young Child Smiling Outdoors', 350, 60);
+
+      } else {
+        // Landscape / Zero people sample: Mountain & Lake
+        const grad = ctx.createLinearGradient(0, 0, 0, 460);
+        grad.addColorStop(0, '#064e3b');
+        grad.addColorStop(0.5, '#047857');
+        grad.addColorStop(1, '#022c22');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 700, 460);
+
+        // Moon / Sun
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(520, 110, 35, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Mountain silhouettes
+        ctx.fillStyle = '#065f46';
+        ctx.beginPath();
+        ctx.moveTo(100, 320);
+        ctx.lineTo(260, 130);
+        ctx.lineTo(440, 320);
+        ctx.fill();
+
+        ctx.fillStyle = '#047857';
+        ctx.beginPath();
+        ctx.moveTo(310, 320);
+        ctx.lineTo(470, 160);
+        ctx.lineTo(620, 320);
+        ctx.fill();
+
+        // Lake surface
+        ctx.fillStyle = '#022c22';
+        ctx.fillRect(0, 320, 700, 140);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Sample: Serene Mountain & Lake (No People)', 350, 60);
+      }
+
+      const dataUrl = canvas.toDataURL('image/png');
+      activeMimeType = 'image/png';
+      activeBase64Image = dataUrl.split(',')[1];
+      displayImagePreview(dataUrl, `Sample Preset: ${type}`);
+    }
+
+    async function analyzeImage() {
+      if (!activeBase64Image) {
+        showToast("Please provide or drop an image first.", "warning");
+        return;
+      }
+
+      // UI updates for scanning state
+      const idleState = document.getElementById('idle-state');
+      const loadingState = document.getElementById('loading-state');
+      const contentResults = document.getElementById('content-results');
+      const scannerLine = document.getElementById('scanner-line');
+      const analyzeBtn = document.getElementById('analyze-btn');
+      const btnIcon = document.getElementById('btn-icon');
+      const btnLabel = document.getElementById('btn-label');
+      const loadingStepText = document.getElementById('loading-step-text');
+      const timeBadge = document.getElementById('analysis-time-badge');
+      const timeVal = document.getElementById('time-val');
+
+      idleState.classList.add('hidden');
+      contentResults.classList.add('hidden');
+      loadingState.classList.remove('hidden');
+      scannerLine.classList.remove('hidden');
+
+      analyzeBtn.disabled = true;
+      btnIcon.className = "ph-bold ph-spinner animate-spin text-lg";
+      btnLabel.textContent = "Analyzing...";
+
+      const startTime = performance.now();
+
+      // Dynamic loading steps
+      const steps = [
+        "Transmitting image to local server...",
+        "Calling Gemini 2.5 Flash Vision...",
+        "Estimating human presence & probable ages...",
+        "Synthesizing structured findings..."
+      ];
+      let stepIndex = 0;
+      const stepInterval = setInterval(() => {
+        stepIndex = (stepIndex + 1) % steps.length;
+        loadingStepText.textContent = steps[stepIndex];
+      }, 900);
+
+      try {
+        const response = await fetch("http://127.0.0.1:8000/api/detect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image_data: activeBase64Image,
+            mime_type: activeMimeType || "image/jpeg"
+          })
+        });
+
+        clearInterval(stepInterval);
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData.detail || `HTTP ${response.status}: Server error`);
+        }
+
+        const parsedResult = await response.json();
+
+        const durationSec = ((performance.now() - startTime) / 1000).toFixed(1);
+        timeVal.textContent = `${durationSec}s`;
+        timeBadge.classList.remove('hidden');
+
+        renderAnalysisResults(parsedResult);
+        showToast("Analysis completed successfully!", "success");
+
+      } catch (err) {
+        clearInterval(stepInterval);
+        console.error("Detection Error:", err);
+        loadingState.classList.add('hidden');
+        idleState.classList.remove('hidden');
+        showToast(err.message || "Failed to analyze image.", "error");
+      } finally {
+        scannerLine.classList.add('hidden');
+        analyzeBtn.disabled = false;
+        btnIcon.className = "ph-bold ph-sparkle text-lg";
+        btnLabel.textContent = "Run Detection";
+      }
+    }
+
+    // Helper: exponential backoff retry for network resilience
+    async function fetchWithRetry(url, options, retries = 3, delay = 1000) {
+      for (let i = 0; i < retries; i++) {
+        try {
+          const res = await fetch(url, options);
+          if (res.status === 429 && i < retries - 1) {
+            // Throttled: wait and retry
+            await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+            continue;
+          }
+          return res;
+        } catch (err) {
+          if (i === retries - 1) throw err;
+          await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+        }
+      }
+    }
+
+    function renderAnalysisResults(data) {
+      const loadingState = document.getElementById('loading-state');
+      const contentResults = document.getElementById('content-results');
+      const verdictBanner = document.getElementById('verdict-banner');
+      const statsStrip = document.getElementById('stats-strip');
+      const peopleSection = document.getElementById('people-section');
+      const noPeopleSection = document.getElementById('no-people-section');
+      const peopleCards = document.getElementById('people-cards-container');
+      const detectedCountBadge = document.getElementById('detected-count-badge');
+      const sceneSummaryText = document.getElementById('scene-summary-text');
+
+      loadingState.classList.add('hidden');
+      contentResults.classList.remove('hidden');
+
+      const hasPeople = Boolean(data.hasPeople && data.peopleCount > 0);
+
+      // 1. Verdict Banner Construction
+      if (hasPeople) {
+        verdictBanner.className = "p-5 rounded-2xl bg-indigo-950/40 border border-indigo-500/40 flex items-start sm:items-center justify-between gap-4";
+        verdictBanner.innerHTML = `
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center shrink-0">
+              <i class="ph-duotone ph-users-three text-2xl"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-base font-bold text-white">People Detected</h3>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Verified</span>
+              </div>
+              <p class="text-xs text-indigo-200/80 mt-0.5">Found ${data.peopleCount} ${data.peopleCount === 1 ? 'person' : 'individuals'} in the captured frame.</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="text-2xl sm:text-3xl font-extrabold text-white">${data.peopleCount}</span>
+            <span class="block text-[10px] uppercase font-semibold text-indigo-300 tracking-wider">Total</span>
+          </div>
+        `;
+      } else {
+        verdictBanner.className = "p-5 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 flex items-start sm:items-center justify-between gap-4";
+        verdictBanner.innerHTML = `
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+              <i class="ph-duotone ph-tree text-2xl"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-base font-bold text-white">No People Detected</h3>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-800 text-slate-300 border border-slate-700">Non-Human</span>
+              </div>
+              <p class="text-xs text-emerald-200/80 mt-0.5">Focus is centered around objects, nature, or interior structures.</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="text-2xl sm:text-3xl font-extrabold text-white">0</span>
+            <span class="block text-[10px] uppercase font-semibold text-emerald-300 tracking-wider">Persons</span>
+          </div>
+        `;
+      }
+
+      // 2. Stats Strip
+      statsStrip.innerHTML = `
+        <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
+          <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Detection Verdict</p>
+          <p class="text-sm font-bold mt-1 ${hasPeople ? 'text-indigo-400' : 'text-emerald-400'}">
+            ${hasPeople ? 'Human Presence' : 'Object / Scenery'}
+          </p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
+          <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Setting Type</p>
+          <p class="text-sm font-bold text-white mt-1 truncate">${data.scene?.type || 'Standard'}</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 col-span-2 sm:col-span-1">
+          <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">AI Confidence</p>
+          <p class="text-sm font-bold text-amber-400 mt-1 flex items-center gap-1">
+            <i class="ph-fill ph-check-circle text-xs"></i> ${data.confidenceScore || 'High'}
+          </p>
+        </div>
+      `;
+
+      // 3. Populate Condition Specific Sections
+      if (hasPeople) {
+        peopleSection.classList.remove('hidden');
+        noPeopleSection.classList.add('hidden');
+        detectedCountBadge.textContent = `${data.peopleCount} ${data.peopleCount === 1 ? 'Person' : 'People'}`;
+
+        peopleCards.innerHTML = '';
+        const list = Array.isArray(data.people) && data.people.length > 0 
+          ? data.people 
+          : [{ id: 1, probableAge: "Undetermined", ageCategory: "Adult", demographicDetail: "Person detected in frame." }];
+
+        list.forEach((person, idx) => {
+          const card = document.createElement('div');
+          card.className = "p-4 rounded-2xl bg-slate-950/70 border border-slate-800 hover:border-indigo-500/40 transition duration-200 flex flex-col justify-between";
+          
+          // Icon based on demographic
+          let avatarIcon = "ph-user";
+          const catLower = (person.ageCategory || '').toLowerCase();
+          if (catLower.includes('child')) avatarIcon = "ph-baby";
+          else if (catLower.includes('senior')) avatarIcon = "ph-person-arms-spread";
+
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between mb-2.5">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 flex items-center justify-center text-sm font-bold">
+                    #${person.id || idx + 1}
+                  </div>
+                  <div>
+                    <span class="text-xs font-bold text-white">Person ${person.id || idx + 1}</span>
+                    <span class="block text-[10px] text-slate-400">${person.prominence || 'Detected'}</span>
+                  </div>
+                </div>
+                <span class="text-xs px-2.5 py-1 rounded-full font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  ${person.probableAge || 'Age ~ N/A'}
+                </span>
+              </div>
+              <p class="text-xs text-slate-300 leading-relaxed">${person.demographicDetail || 'Clearly visible person.'}</p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+              <span class="text-slate-400">Category</span>
+              <span class="font-semibold text-slate-200 bg-slate-800/80 px-2 py-0.5 rounded-md">${person.ageCategory || 'Adult'}</span>
+            </div>
+          `;
+          peopleCards.appendChild(card);
+        });
+
+      } else {
+        peopleSection.classList.add('hidden');
+        noPeopleSection.classList.remove('hidden');
+
+        const np = data.nonPeopleAnalysis || {};
+        document.getElementById('no-people-subject').textContent = np.primarySubject || "Scenic environment / Inanimate objects";
+        document.getElementById('no-people-description').textContent = np.summary || "No human presence was identified in this image.";
+
+        const tagsContainer = document.getElementById('objects-tags-container');
+        tagsContainer.innerHTML = '';
+        const objects = Array.isArray(np.prominentObjects) && np.prominentObjects.length > 0
+          ? np.prominentObjects
+          : ["Environment", "Structure", "Landscape"];
+
+        objects.forEach(obj => {
+          const tag = document.createElement('span');
+          tag.className = "text-xs font-medium px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 flex items-center gap-1.5";
+          tag.innerHTML = `<i class="ph-bold ph-tag text-[10px]"></i> ${obj}`;
+          tagsContainer.appendChild(tag);
+        });
+      }
+
+      // 4. Overall Scene summary
+      const setting = data.scene?.primarySetting ? `${data.scene.primarySetting}. ` : '';
+      const activity = data.scene?.activity ? data.scene.activity : '';
+      sceneSummaryText.textContent = `${setting}${activity}` || "Visual context extracted directly from image composition.";
+    }
+
+    function resetApp() {
+      activeBase64Image = null;
+      activeMimeType = null;
+      fileInput.value = "";
+      previewImg.src = "";
+      previewWrapper.classList.add('hidden');
+      dropPlaceholder.classList.remove('hidden');
+      analyzeBtn.disabled = true;
+
+      document.getElementById('idle-state').classList.remove('hidden');
+      document.getElementById('loading-state').classList.add('hidden');
+      document.getElementById('content-results').classList.add('hidden');
+      document.getElementById('analysis-time-badge').classList.add('hidden');
+      document.getElementById('scanner-line').classList.add('hidden');
+
+      imageStatusPill.textContent = "Ready for upload";
+      imageStatusPill.className = "text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700/50";
+
+      showToast("App reset. Ready for new image.", "info");
+    }
+
+    function showToast(message, type = "info") {
+      const toast = document.getElementById('toast');
+      const toastText = document.getElementById('toast-text');
+      const toastIcon = document.getElementById('toast-icon');
+
+      toastText.textContent = message;
+
+      if (type === "error") {
+        toastIcon.className = "ph-bold ph-warning-circle text-rose-400 text-base";
+      } else if (type === "success") {
+        toastIcon.className = "ph-bold ph-check-circle text-emerald-400 text-base";
+      } else if (type === "warning") {
+        toastIcon.className = "ph-bold ph-warning text-amber-400 text-base";
+      } else {
+        toastIcon.className = "ph-bold ph-info text-indigo-400 text-base";
+      }
+
+      toast.classList.remove('hidden', 'translate-y-3');
+      toast.classList.add('translate-y-0');
+
+      setTimeout(() => {
+        toast.classList.add('translate-y-3');
+        setTimeout(() => toast.classList.add('hidden'), 300);
+      }, 3500);
+    }
+  </script>
+</body>
+</html>

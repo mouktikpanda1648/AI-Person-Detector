@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VisionScope - People & Scene Detector</title>
+  
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    /* CSS Variables & Global Resets */
+    :root {
+      --bg-base: #021a0e;
+      --surface-card: rgba(15, 42, 38, 0.85);
+      --surface-subtle: rgba(2, 28, 16, 0.6);
+      --border-color: rgb(1, 64, 50);
+      --border-light: rgba(20, 83, 45, 0.6);
+      --brand-primary: #00e676;
+      --brand-secondary: #00ffa3;
+      --brand-gradient: linear-gradient(135deg, #00527d, #04fd14);
+      --text-main: #f8fafc;
+      --text-muted: #a7f3d0;
+      --emerald-accent: #10b981;
+      --amber-accent: #f59e0b;
+      --rose-accent: #f43f5e;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: "Plus Jakarta Sans", sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Ambient Background Glows */
+    .bg-blobs {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      overflow: hidden;
+    }
+    .blob {
+      position: absolute;
+      border-radius: 9999px;
+      filter: blur(80px);
+    }
+    .blob-1 { top: -10rem; left: -10rem; width: 24rem; height: 24rem; background: rgba(0, 230, 118, 0.15); }
+    .blob-2 { top: 30%; right: -10rem; width: 24rem; height: 24rem; background: rgba(4, 253, 20, 0.12); }
+    .blob-3 { bottom: -10rem; left: 35%; width: 24rem; height: 24rem; background: rgba(0, 82, 125, 0.15); }
+
+    .container {
+      max-width: 1150px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 2rem;
+      border-bottom: 1px solid rgba(1, 64, 50, 0.8);
+    }
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .brand-icon {
+      height: 44px;
+      width: 44px;
+      border-radius: 1rem;
+      background: linear-gradient(to top right, #00890b, #00b363, #00ffb7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 15px -3px rgba(0, 230, 118, 0.25);
+      border: 1px solid rgba(0, 255, 183, 0.3);
+    }
+    .brand-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .brand-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.15rem 0.6rem;
+      border-radius: 9999px;
+      background: rgba(0, 230, 118, 0.15);
+      color: #00ff88;
+      border: 1px solid rgba(0, 230, 118, 0.3);
+    }
+    .brand-sub {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .btn-small {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.75rem;
+      padding: 0.5rem 0.85rem;
+      border-radius: 0.75rem;
+      background: #0f2a1c;
+      color: #d4ffd3;
+      border: 1px solid var(--border-color);
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .btn-small:hover {
+      background: #143825;
+      border-color: #00ff88;
+    }
+
+    /* Layout Grid */
+    main.grid-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2rem;
+      margin-top: 2rem;
+    }
+    @media (min-width: 992px) {
+      main.grid-layout {
+        grid-template-columns: 5fr 7fr;
+      }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface-card);
+      border-radius: 80px / 40px 100px;
+      border: 3px solid var(--border-color);
+      padding: 1.25rem;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+      position: relative;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    .section-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .status-pill {
+      font-size: 0.72rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 80px/40px 100px;
+      background: #003107;
+      color: #d4ffd3;
+      border: 2px solid rgb(0, 251, 197);
+    }
+    .status-pill.ready {
+      background: rgba(16, 185, 129, 0.25);
+      color: #6ee7b7;
+      border-color: #00ff88;
+    }
+
+    /* Drop Zone */
+    .drop-zone {
+      position: relative;
+      border: 2px dashed #33554a;
+      background: rgba(4, 23, 2, 0.4);
+      border-radius: 80px/40px 100px;
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.8rem;
+      text-align: center;
+      transition: all 0.25s ease;
+      cursor: pointer;
+    }
+    .drop-zone.dragover {
+      border-color: #00ff88;
+      background: rgba(0, 230, 118, 0.08);
+    }
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+    }
+    .drop-icon-box {
+      width: 60px;
+      height: 60px;
+      border-radius: 80px/40px 100px;
+      background: rgba(0, 230, 118, 0.1);
+      border: 1px solid rgba(0, 230, 118, 0.25);
+      color: #00ff88;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.75rem;
+      margin-bottom: 0.75rem;
+      transition: transform 0.2s ease;
+    }
+    .drop-zone:hover .drop-icon-box {
+      transform: scale(1.06);
+    }
+
+    /* Scanner Beam */
+    @keyframes scanVertical {
+      0% { top: 0%; opacity: 0; }
+      20% { opacity: 1; }
+      80% { opacity: 1; }
+      100% { top: 100%; opacity: 0; }
+    }
+    .scanner-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #00e676, #00ffcc, transparent);
+      box-shadow: 0 0 15px #00e676;
+      animation: scanVertical 2s infinite ease-in-out;
+      z-index: 5;
+    }
+
+    .preview-box {
+      position: relative;
+      width: 100%;
+      max-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 80px/40px 100px;
+      overflow: hidden;
+      background: rgba(0, 0, 0, 0.5);
+    }
+    .preview-box img {
+      max-width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      border-radius: 0.75rem;
+    }
+
+    /* Buttons */
+    .button-group-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    .btn-action {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.7rem 1rem;
+      border-radius: 80px/40px 100px;
+      background: linear-gradient(#002901 , #003107 ,#00694b);
+      color: #fbff00;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border-color);
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .btn-action:hover {
+      background: #004d26;
+      border-color: #00ff88;
+    }
+
+    .btn-submit {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      padding: 0.9rem 1.5rem;
+      border-radius: 80px/40px 100px;
+      background: var(--brand-gradient);
+      color: #021a0e;
+      font-size: 0.9rem;
+      font-weight: 800;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 10px 20px -5px rgba(4, 253, 20, 0.35);
+      transition: opacity 0.2s, transform 0.2s;
+      margin-top: 1rem;
+    }
+    .btn-submit:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+    .btn-submit:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    /* Sample Cards */
+    .samples-card {
+      margin-top: 1.5rem;
+      padding: 1rem;
+      border-radius: 1.25rem;
+      background: rgba(15, 42, 38, 0.6);
+      border: 1px solid var(--border-color);
+    }
+    .sample-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.6rem;
+      margin-top: 0.75rem;
+    }
+    .sample-btn {
+      padding: 0.5rem;
+      border-radius: 0.75rem;
+      background: rgba(2, 28, 16, 0.6);
+      border: 1px solid var(--border-color);
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.2s;
+    }
+    .sample-btn:hover {
+      border-color: #00ff88;
+    }
+    .sample-thumb {
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      border-radius: 0.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      margin-bottom: 0.4rem;
+      border: 1px solid rgba(0, 230, 118, 0.2);
+    }
+    .sample-thumb.green-light { background: rgba(0, 230, 118, 0.15); color: #00ff88; }
+    .sample-thumb.teal { background: rgba(4, 253, 20, 0.15); color: #6ee7b7; }
+    .sample-thumb.cyan { background: rgba(0, 82, 125, 0.35); color: #38bdf8; }
+    .sample-title { font-size: 0.75rem; font-weight: 600; color: #e2e8f0; }
+    .sample-desc { font-size: 0.68rem; color: var(--text-muted); }
+
+    /* Results Side */
+    .results-card {
+      min-height: 520px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .results-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    /* States */
+    .idle-box {
+      padding: 5rem 1rem;
+      text-align: center;
+      max-width: 380px;
+      margin: 0 auto;
+    }
+    .idle-icon-wrap {
+      width: 64px;
+      height: 64px;
+      border-radius: 1.25rem;
+      background: rgba(1, 64, 50, 0.4);
+      border: 1px solid var(--border-color);
+      color: #6ee7b7;
+      font-size: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 1rem;
+    }
+    .loading-box {
+      padding: 4.5rem 1rem;
+      text-align: center;
+    }
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 3px solid rgba(0, 230, 118, 0.2);
+      border-top-color: #00ff88;
+      border-radius: 50%;
+      animation: spin 1s infinite linear;
+      margin: 0 auto 1.25rem;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Verdict Banner */
+    .verdict-banner {
+      padding: 1.25rem;
+      border-radius: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      margin-top: 1rem;
+    }
+    .verdict-banner.people {
+      background: rgba(0, 82, 125, 0.35);
+      border: 1px solid rgba(0, 230, 118, 0.5);
+    }
+    .verdict-banner.no-people {
+      background: rgba(6, 78, 59, 0.45);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+    }
+    .banner-stat {
+      font-size: 2rem;
+      font-weight: 800;
+      color: #00ff88;
+      text-align: right;
+    }
+    .banner-stat span {
+      display: block;
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #a7f3d0;
+    }
+
+    /* Stats Strip */
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+    .stat-chip {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-color);
+      padding: 0.75rem;
+      border-radius: 0.75rem;
+    }
+    .stat-chip-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+    .stat-chip-val {
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-top: 0.25rem;
+    }
+
+    /* People cards */
+    .people-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.85rem;
+      margin-top: 0.75rem;
+    }
+    @media (min-width: 600px) {
+      .people-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    .person-card {
+      background: rgba(2, 28, 16, 0.75);
+      border: 1px solid var(--border-color);
+      padding: 1rem;
+      border-radius: 1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .person-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.6rem;
+    }
+    .badge-age {
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: rgba(0, 230, 118, 0.15);
+      color: #00ff88;
+      border: 1px solid rgba(0, 230, 118, 0.3);
+      padding: 0.2rem 0.6rem;
+      border-radius: 9999px;
+    }
+
+    /* Non-people section */
+    .tags-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+    .tag {
+      font-size: 0.72rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 0.75rem;
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    /* Modal Backdrop */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(8px);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .modal-card {
+      background: #06170b;
+      border: 1px solid var(--border-color);
+      width: 100%;
+      max-width: 1000px;
+      border-radius: 80px/40px 100px;
+      padding: 2.5rem;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    /* Helpers */
+    .hidden { display: none !important; }
+    .text-emerald { color: #00ff88; }
+    .text-amber { color: #fbbf24; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      z-index: 100;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+    .toast-inner {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.75rem 1.25rem;
+      border-radius: 1rem;
+      background: #06170b;
+      border: 1px solid var(--border-color);
+      font-size: 0.8rem;
+      color: #d4ffd3;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.6);
+    }
+    .badge-gender {
+      font-size: 0.7rem;
+      font-weight: 600;
+      background: rgba(0, 255, 234, 0.15);
+      color: #7effda;
+      border: 1px solid rgba(0, 255, 234, 0.3);
+      padding: 0.15rem 0.5rem;
+      border-radius: 0.4rem;
+    }
+
+    .color-swatches-box {
+      margin-top: 0.4rem;
+      padding: 0.6rem;
+      border-radius: 0.75rem;
+      background: rgba(1, 64, 50, 0.3);
+      border: 1px solid var(--border-color);
+      position: fixed;
+      bottom: 0;
+      right: 0;
+      height: 82%;
+      width: 16%;
+      overflow-y: scroll;
+      overflow-x: hidden;
+    }
+    .color-swatches-row {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.4rem;
+      flex-wrap: wrap;
+    }
+    .swatch-chip {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 80px/40px 100px;
+      background: rgba(2, 28, 16, 0.9);
+      border: 1px solid var(--border-color);
+      font-size: 0.68rem;
+      color: #f1f5f9;
+    }
+    .swatch-dot {
+      width: 120px;
+      height: 120px;
+      border-radius: 80px/40px 100px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Ambient Blobs -->
+  <div class="bg-blobs">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+
+  <div class="container">
+    
+    <!-- Top Header -->
+    <header>
+      <div class="brand-wrap">
+        <div class="brand-icon">
+          <i class="ph-duotone ph-scan text-2xl text-white"></i>
+        </div>
+        <div>
+          <h1 class="brand-title">
+          MP Vision
+            <span class="brand-tag">AI Vision</span>
+          </h1>
+          <p class="brand-sub">People presence detection, demographic age estimation & object classifier</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button onclick="resetApp()" class="btn-small">
+          <i class="ph-bold ph-arrow-counter-clockwise"></i> Reset
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="grid-layout">
+      
+      <!-- LEFT COLUMN -->
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="section-title">
+              <i class="ph-bold ph-image text-emerald"></i> Image Input
+            </h2>
+            <span id="image-status-pill" class="status-pill">Ready for upload</span>
+          </div>
+
+          <!-- Drop Zone -->
+          <div id="drop-zone" class="drop-zone">
+            <input type="file" id="file-input" accept="image/*" />
+            
+            <div id="drop-placeholder">
+              <div class="drop-icon-box">
+                <i class="ph-duotone ph-cloud-arrow-up"></i>
+              </div>
+              <p style="font-size: 0.9rem; font-weight: 600; margin-bottom: 0.25rem; color:#7effda">Drag & drop photo here</p>
+              <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem;">or click to browse from device</p>
+              <span class="status-pill">PNG, JPG, WEBP up to 10MB</span>
+            </div>
+
+            <div id="preview-wrapper" class="preview-box hidden">
+              <img id="preview-img" alt="Preview" />
+              <div id="scanner-line" class="scanner-line hidden"></div>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="button-group-row">
+            <button type="button" onclick="document.getElementById('file-input').click()" class="btn-action">
+              <i class="ph-bold ph-folder-open text-emerald"></i> Browse File
+            </button>
+            <button type="button" onclick="openCameraModal()" class="btn-action">
+              <i class="ph-bold ph-camera text-emerald"></i> Use Camera
+            </button>
+          </div>
+
+          <button id="analyze-btn" disabled onclick="analyzeImage()" class="btn-submit">
+            <i id="btn-icon" class="ph-bold ph-sparkle"></i>
+            <span id="btn-label">Run Detection</span>
+          </button>
+        </div>
+
+        <!-- Sample Presets -->
+      </div>
+
+      <!-- RIGHT COLUMN: RESULTS -->
+      <div>
+        <div class="card results-card">
+          
+          <div>
+            <div class="results-top">
+              <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <i class="ph-bold ph-chart-polar text-emerald" style="font-size: 1.25rem;"></i>
+                <h2 style="font-size: 1rem; font-weight: 700;">Detection Intelligence</h2>
+              </div>
+              <span id="analysis-time-badge" class="status-pill hidden">
+                <i class="ph-bold ph-clock"></i> <span id="time-val">0.0s</span>
+              </span>
+            </div>
+
+            <!-- Idle State -->
+            <div id="idle-state" class="idle-box">
+              <div class="idle-icon-wrap">
+                <i class="ph-duotone ph-scan-smiley"></i>
+              </div>
+              <h3 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.35rem;">Awaiting Image</h3>
+              <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.5;">
+                Select an image or snapshot to detect whether people are visible, estimate counts and age brackets, or classify non-human objects and scenes.
+              </p>
+            </div>
+
+            <!-- Loading State -->
+            <div id="loading-state" class="loading-box hidden">
+              <div class="spinner"></div>
+              <p id="loading-step-text" style="font-size: 0.9rem; font-weight: 600; color: #00ff88; margin-bottom: 0.25rem;">
+                Transmitting image pixels...
+              </p>
+              <p style="font-size: 0.75rem; color: var(--text-muted);">Analyzing faces, age indicators, and surroundings</p>
+            </div>
+
+            <!-- Results Output -->
+            <div id="content-results" class="hidden">
+              <div id="verdict-banner" class="verdict-banner"></div>
+
+              <div class="stats-strip" id="stats-strip"></div>
+
+              <!-- When people are found -->
+              <div id="people-section" class="hidden" style="margin-bottom: 1.25rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                  <h4 class="section-title"><i class="ph-bold ph-users text-emerald"></i> Detected Individuals</h4>
+                  <span id="detected-count-badge" class="badge-age">0 Found</span>
+                </div>
+                <div id="people-cards-container" class="people-grid"></div>
+              </div>
+
+              <!-- When no people are found -->
+              <div id="no-people-section" class="hidden" style="margin-bottom: 1.25rem;">
+                <div class="card" style="background: rgba(2, 28, 16, 0.7);">
+                  <p class="stat-chip-label">Primary Subject</p>
+                  <p id="no-people-subject" style="font-size: 1.15rem; font-weight: 800; margin: 0.25rem 0 0.75rem; color: #00ff88;">-</p>
+
+                  <p class="stat-chip-label">Prominent Entities</p>
+                  <div id="objects-tags-container" class="tags-container"></div>
+
+                  <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border-color);">
+                    <p class="stat-chip-label">Summary</p>
+                    <p id="no-people-description" style="font-size: 0.8rem; color: #cbd5e1; margin-top: 0.25rem; line-height: 1.4;">-</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Scene Overview -->
+              <div class="card" style="background: rgba(2, 28, 16, 0.5);">
+                <p class="section-title"><i class="ph-bold ph-compass text-emerald"></i> Setting & Environment</p>
+                <p id="scene-summary-text" style="font-size: 0.82rem; color: #cbd5e1; margin-top: 0.35rem; line-height: 1.4;"></p>
+              </div>
+            </div>
+
+          </div>
+
+          <div style="padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.72rem; color: var(--text-muted); display: flex; justify-content: flex-end; align-items: center;">
+            <span style="color: var(--emerald-accent);"><i class="ph-fill ph-shield-check"></i> Non-deterministic probabilistic ages</span>
+          </div>
+
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Camera Modal -->
+  <div id="camera-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 style="font-size: 0.95rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; color: #00ff88;">
+          <i class="ph-bold ph-camera"></i> Take Snapshot
+        </h3>
+        <button onclick="closeCameraModal()" style="background: none; border: none; color: #a7f3d0; cursor: pointer; font-size: 1.25rem;">
+          <i class="ph-bold ph-x"></i>
+        </button>
+      </div>
+
+      <div style="background: #000; border-radius: 1rem; overflow: hidden; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-color);">
+        <video id="camera-feed" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+        <canvas id="camera-canvas" class="hidden"></canvas>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1rem;">
+        <button type="button" onclick="closeCameraModal()" class="btn-small">Cancel</button>
+        <button type="button" onclick="captureCameraShot()" class="btn-action" style="border-color: #00ff88;">
+          <i class="ph-bold ph-aperture text-emerald"></i> Capture & Use
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden">
+    <div class="toast-inner">
+      <i id="toast-icon" class="ph-bold ph-info text-emerald" style="font-size: 1.1rem;"></i>
+      <span id="toast-text">Message</span>
+    </div>
+  </div>
+
+  <script>
+    let activeBase64Image = null;
+    let activeMimeType = null;
+    let cameraStream = null;
+
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const previewWrapper = document.getElementById('preview-wrapper');
+    const dropPlaceholder = document.getElementById('drop-placeholder');
+    const previewImg = document.getElementById('preview-img');
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const imageStatusPill = document.getElementById('image-status-pill');
+
+    ['dragenter', 'dragover'].forEach(name => {
+      dropZone.addEventListener(name, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(name => {
+      dropZone.addEventListener(name, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      if (dt.files && dt.files[0]) processUploadedFile(dt.files[0]);
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) processUploadedFile(e.target.files[0]);
+    });
+
+    function processUploadedFile(file) {
+      if (!file.type.startsWith('image/')) {
+        showToast("Please upload an image file (PNG, JPG, WEBP)", "error");
+        return;
+      }
+      activeMimeType = file.type;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const fullDataUrl = e.target.result;
+        activeBase64Image = fullDataUrl.split(',')[1];
+        displayImagePreview(fullDataUrl, file.name);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function displayImagePreview(srcUrl, filename = "Image loaded") {
+      previewImg.src = srcUrl;
+      dropPlaceholder.classList.add('hidden');
+      previewWrapper.classList.remove('hidden');
+      analyzeBtn.disabled = false;
+      imageStatusPill.textContent = "Ready to analyze";
+      imageStatusPill.className = "status-pill ready";
+      showToast(`Loaded: ${filename}`, "info");
+    }
+
+    async function openCameraModal() {
+      const modal = document.getElementById('camera-modal');
+      const video = document.getElementById('camera-feed');
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        video.srcObject = cameraStream;
+        modal.classList.remove('hidden');
+      } catch (err) {
+        showToast("Unable to access camera. Check browser permissions.", "error");
+      }
+    }
+
+    function closeCameraModal() {
+      const modal = document.getElementById('camera-modal');
+      const video = document.getElementById('camera-feed');
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+      video.srcObject = null;
+      modal.classList.add('hidden');
+    }
+
+    function captureCameraShot() {
+      const video = document.getElementById('camera-feed');
+      const canvas = document.getElementById('camera-canvas');
+      if (!video.videoWidth) return;
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      
+      activeMimeType = 'image/jpeg';
+      activeBase64Image = dataUrl.split(',')[1];
+      displayImagePreview(dataUrl, "Camera Snapshot");
+      closeCameraModal();
+    }
+
+    function loadSamplePreset(type) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 700;
+      canvas.height = 460;
+      const ctx = canvas.getContext('2d');
+
+      if (type === 'people-group') {
+        const grad = ctx.createLinearGradient(0, 0, 0, 460);
+        grad.addColorStop(0, '#021a0e');
+        grad.addColorStop(1, '#004d26');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 700, 460);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(200, 180, 45, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(200, 340, 65, 110, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath(); ctx.arc(350, 160, 52, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(350, 330, 75, 120, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.arc(500, 190, 48, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(500, 350, 70, 115, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (type === 'portrait-solo') {
+        const grad = ctx.createLinearGradient(0, 0, 700, 460);
+        grad.addColorStop(0, '#002901');
+        grad.addColorStop(1, '#00527d');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 700, 460);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(350, 200, 70, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(350, 380, 80, 100, 0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, 460);
+        grad.addColorStop(0, '#064e3b');
+        grad.addColorStop(1, '#022c22');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 700, 460);
+
+        ctx.fillStyle = '#065f46';
+        ctx.beginPath(); ctx.moveTo(100, 320); ctx.lineTo(260, 130); ctx.lineTo(440, 320); ctx.fill();
+        ctx.fillStyle = '#047857';
+        ctx.beginPath(); ctx.moveTo(310, 320); ctx.lineTo(470, 160); ctx.lineTo(620, 320); ctx.fill();
+        ctx.fillStyle = '#022c22'; ctx.fillRect(0, 320, 700, 140);
+      }
+
+      const dataUrl = canvas.toDataURL('image/png');
+      activeMimeType = 'image/png';
+      activeBase64Image = dataUrl.split(',')[1];
+      displayImagePreview(dataUrl, `Preset: ${type}`);
+    }
+
+    async function analyzeImage() {
+      if (!activeBase64Image) {
+        showToast("Please provide or drop an image first.", "warning");
+        return;
+      }
+
+      const idleState = document.getElementById('idle-state');
+      const loadingState = document.getElementById('loading-state');
+      const contentResults = document.getElementById('content-results');
+      const scannerLine = document.getElementById('scanner-line');
+      const analyzeBtn = document.getElementById('analyze-btn');
+      const btnIcon = document.getElementById('btn-icon');
+      const btnLabel = document.getElementById('btn-label');
+      const loadingStepText = document.getElementById('loading-step-text');
+      const timeBadge = document.getElementById('analysis-time-badge');
+      const timeVal = document.getElementById('time-val');
+
+      idleState.classList.add('hidden');
+      contentResults.classList.add('hidden');
+      loadingState.classList.remove('hidden');
+      scannerLine.classList.remove('hidden');
+
+      analyzeBtn.disabled = true;
+      btnIcon.className = "ph-bold ph-spinner";
+      btnLabel.textContent = "Analyzing...";
+
+      const startTime = performance.now();
+      const steps = [
+        "Transmitting image to server...",
+        "Querying Gemini Vision Cascade...",
+        "Estimating demographics & ages...",
+        "Formatting findings..."
+      ];
+      let stepIndex = 0;
+      const stepInterval = setInterval(() => {
+        stepIndex = (stepIndex + 1) % steps.length;
+        loadingStepText.textContent = steps[stepIndex];
+      }, 900);
+
+      try {
+        const response = await fetch("http://127.0.0.1:8000/api/detect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image_data: activeBase64Image,
+            mime_type: activeMimeType || "image/jpeg"
+          })
+        });
+
+        clearInterval(stepInterval);
+
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData.detail || `Server returned ${response.status}`);
+        }
+
+        const data = await response.json();
+        const duration = ((performance.now() - startTime) / 1000).toFixed(1);
+        timeVal.textContent = `${duration}s`;
+        timeBadge.classList.remove('hidden');
+
+        renderAnalysisResults(data);
+        showToast("Analysis complete!", "success");
+
+      } catch (err) {
+        clearInterval(stepInterval);
+        loadingState.classList.add('hidden');
+        idleState.classList.remove('hidden');
+        showToast(err.message || "Failed to analyze image.", "error");
+      } finally {
+        scannerLine.classList.add('hidden');
+        analyzeBtn.disabled = false;
+        btnIcon.className = "ph-bold ph-sparkle";
+        btnLabel.textContent = "Run Detection";
+      }
+    }
+
+    function renderAnalysisResults(data) {
+      document.getElementById('loading-state').classList.add('hidden');
+      document.getElementById('content-results').classList.remove('hidden');
+
+      const verdictBanner = document.getElementById('verdict-banner');
+      const statsStrip = document.getElementById('stats-strip');
+      const peopleSection = document.getElementById('people-section');
+      const noPeopleSection = document.getElementById('no-people-section');
+      const peopleCards = document.getElementById('people-cards-container');
+      const detectedBadge = document.getElementById('detected-count-badge');
+      const sceneText = document.getElementById('scene-summary-text');
+
+      const hasPeople = Boolean(data.hasPeople && data.peopleCount > 0);
+
+      // Banner
+      if (hasPeople) {
+        verdictBanner.className = "verdict-banner people";
+        verdictBanner.innerHTML = `
+          <div>
+            <h3 style="font-size: 1.1rem; font-weight: 700; color: #fff;">People Detected</h3>
+            <p style="font-size: 0.78rem; color: #a7f3d0; margin-top: 0.2rem;">Found ${data.peopleCount} ${data.peopleCount === 1 ? 'person' : 'individuals'} in the image.</p>
+          </div>
+          <div class="banner-stat">${data.peopleCount}<span>Total</span></div>
+        `;
+      } else {
+        verdictBanner.className = "verdict-banner no-people";
+        verdictBanner.innerHTML = `
+          <div>
+            <h3 style="font-size: 1.1rem; font-weight: 700; color: #fff;">No People Detected</h3>
+            <p style="font-size: 0.78rem; color: #a7f3d0; margin-top: 0.2rem;">Focus centered on objects or setting.</p>
+          </div>
+          <div class="banner-stat">0<span>People</span></div>
+        `;
+      }
+
+      // Stats
+      statsStrip.innerHTML = `
+        <div class="stat-chip">
+          <p class="stat-chip-label">Verdict</p>
+          <p class="stat-chip-val" style="color: #00ff88;">${hasPeople ? 'Humans Found' : 'Objects / Scenery'}</p>
+        </div>
+        <div class="stat-chip">
+          <p class="stat-chip-label">Setting</p>
+          <p class="stat-chip-val" style="color: #fff;">${data.scene?.type || 'Standard'}</p>
+        </div>
+        <div class="stat-chip">
+          <p class="stat-chip-label">Confidence</p>
+          <p class="stat-chip-val text-amber">${data.confidenceScore || 'High'}</p>
+        </div>
+      `;
+
+      if (hasPeople) {
+        peopleSection.classList.remove('hidden');
+        noPeopleSection.classList.add('hidden');
+        detectedBadge.textContent = `${data.peopleCount} Found`;
+
+        peopleCards.innerHTML = '';
+        const list = Array.isArray(data.people) ? data.people : [];
+        list.forEach((p, idx) => {
+          const card = document.createElement('div');
+          card.className = "person-card";
+
+          // Map clothing color recommendations into swatch chips
+          const colors = Array.isArray(p.clothingColorRecommendations) ? p.clothingColorRecommendations : [];
+          const swatchesHtml = colors.map(c => `
+            <div class="swatch-chip" title="${c.name || 'Color'}">
+              <span class="swatch-dot" style="background-color: ${c.hex || '#00e676'};"></span>
+              <span>${c.name || c.hex}</span>
+            </div>
+          `).join('');
+
+          card.innerHTML = `
+            <div>
+              <div class="person-card-header">
+                <span style="font-size: 0.85rem; font-weight: 700; color: #fff;">#${p.id || idx + 1} ${p.prominence || ''}</span>
+                <div style="display: flex; gap: 0.4rem; align-items: center;">
+                  <!-- Gender Badge -->
+                  <span class="badge-gender">${p.gender || 'Unknown'}</span>
+                  <!-- Probable Age Badge -->
+                  <span class="badge-age">${p.probableAge || 'Age N/A'}</span>
+                </div>
+              </div>
+              <p style="font-size: 0.8rem; color: #d4ffd3; line-height: 1.4; margin-top: 0.35rem;">${p.demographicDetail || 'Visible person.'}</p>
+            </div>
+
+            <!-- Top 5 Clothing Colors Box -->
+            <div class="color-swatches-box">
+              <p class="stat-chip-label" style="display: flex; align-items: center; gap: 0.3rem;">
+                <i class="ph-bold ph-palette text-emerald"></i> Best 5 Flattering Clothes Colors
+              </p>
+              <div class="color-swatches-row">
+                ${swatchesHtml || '<span style="font-size:0.7rem; color: var(--text-muted);">Colors unavailable</span>'}
+              </div>
+            </div>
+
+            <div style="padding-top: 0.4rem; border-top: 1px solid var(--border-color); font-size: 0.72rem; color: var(--text-muted); display: flex; justify-content: space-between;">
+              <span>Category</span>
+              <strong style="color: #00ff88;">${p.ageCategory || 'Adult'}</strong>
+            </div>
+          `;
+          peopleCards.appendChild(card);
+        });
+      } else {
+        peopleSection.classList.add('hidden');
+        noPeopleSection.classList.remove('hidden');
+
+        const np = data.nonPeopleAnalysis || {};
+        document.getElementById('no-people-subject').textContent = np.primarySubject || "Objects / Nature";
+        document.getElementById('no-people-description').textContent = np.summary || "No human presence observed.";
+
+        const tagsContainer = document.getElementById('objects-tags-container');
+        tagsContainer.innerHTML = '';
+        const objects = Array.isArray(np.prominentObjects) ? np.prominentObjects : [];
+        objects.forEach(obj => {
+          const tag = document.createElement('span');
+          tag.className = "tag";
+          tag.innerHTML = `<i class="ph-bold ph-tag"></i> ${obj}`;
+          tagsContainer.appendChild(tag);
+        });
+      }
+
+      sceneText.textContent = `${data.scene?.primarySetting ? data.scene.primarySetting + '. ' : ''}${data.scene?.activity || ''}`;
+    }
+
+    function resetApp() {
+      activeBase64Image = null;
+      activeMimeType = null;
+      fileInput.value = "";
+      previewImg.src = "";
+      previewWrapper.classList.add('hidden');
+      dropPlaceholder.classList.remove('hidden');
+      analyzeBtn.disabled = true;
+
+      document.getElementById('idle-state').classList.remove('hidden');
+      document.getElementById('loading-state').classList.add('hidden');
+      document.getElementById('content-results').classList.add('hidden');
+      document.getElementById('analysis-time-badge').classList.add('hidden');
+      document.getElementById('scanner-line').classList.add('hidden');
+
+      imageStatusPill.textContent = "Ready for upload";
+      imageStatusPill.className = "status-pill";
+      showToast("App reset", "info");
+    }
+
+    function showToast(msg, type = "info") {
+      const toast = document.getElementById('toast');
+      const text = document.getElementById('toast-text');
+      const icon = document.getElementById('toast-icon');
+
+      text.textContent = msg;
+      if (type === "error") icon.className = "ph-bold ph-warning-circle text-rose";
+      else if (type === "success") icon.className = "ph-bold ph-check-circle text-emerald";
+      else icon.className = "ph-bold ph-info text-emerald";
+
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 3500);
+    }
+  </script>
+</body>
+</html>
